@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Master Rent Manager PRO</title>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --green: #10b981; --red: #ef4444; --accent: #6366f1; --text-dim: #94a3b8; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: white; margin: 0; padding-bottom: 30px; }
+        .tab-bar { display: flex; background: #1e293b; position: sticky; top: 0; z-index: 100; border-bottom: 1px solid #334155; }
+        .tab { flex: 1; padding: 15px; text-align: center; cursor: pointer; font-weight: bold; color: var(--text-dim); font-size: 0.8em; }
+        .tab.active { color: white; border-bottom: 3px solid var(--accent); background: rgba(99, 102, 241, 0.1); }
+        .page { display: none; padding: 15px; animation: fadeIn 0.3s ease; }
+        .page.active { display: block; }
+        .summary-card { background: var(--accent); padding: 15px; border-radius: 10px; margin-bottom: 15px; text-align: center; }
+        .room-card { background: var(--card); border-radius: 12px; padding: 15px; margin-bottom: 15px; border-left: 6px solid var(--red); }
+        .paid-card { border-left-color: var(--green) !important; background: rgba(16, 185, 129, 0.05); }
+        .partial-card { border-left-color: orange !important; background: rgba(255, 165, 0, 0.05); }
+        .row { display: flex; justify-content: space-between; margin-bottom: 10px; gap: 10px; align-items: flex-end; }
+        .input-group { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+        .input-group label { font-size: 0.65em; color: var(--text-dim); text-transform: uppercase; font-weight: bold; }
+        input, select { background: #334155; border: 1px solid #475569; color: white; border-radius: 6px; padding: 8px; font-size: 0.9em; width: 100%; box-sizing: border-box; }
+        .unit-badge { background: #0f172a; color: var(--green); padding: 8px; border-radius: 6px; font-size: 1em; font-weight: bold; min-width: 70px; text-align: center; border: 1px solid #334155; }
+        .room-grid-container { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .tenant-card { background: var(--card); border-radius: 12px; padding: 12px; text-align: center; border: 1px solid #334155; cursor: pointer; }
+        .tenant-card img.grid-img { width: 70px; height: 70px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent); margin: 0 auto 8px; display: block; }
+        .photo-frame { width: 100%; height: 110px; background: #0f172a; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--accent); margin-bottom: 5px; cursor: pointer; }
+        .photo-frame img { width: 100%; height: 100%; object-fit: contain; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.65em; margin-top: 10px; text-align: center; background: #1e293b; }
+        th, td { border: 1px solid #334155; padding: 8px 4px; }
+        th { background: #334155; color: var(--accent); }
+        .del-btn { background: var(--red); color: white; border: none; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="tab-bar">
+    <div class="tab active" onclick="showPage('dashboard', this)">Dashboard</div>
+    <div class="tab" onclick="showPage('ledger', this)">Light Ledger</div>
+    <div class="tab" onclick="showPage('roomDetail', this)">Room Detail</div>
+</div>
+
+<div id="dashboard" class="page active">
+    <div class="summary-card">
+        <h3 id="monthTitle" style="margin:0">Loading...</h3>
+        <p style="margin:5px 0 0 0;">Total Pending: <b id="totalDiff">₹0</b></p>
+    </div>
+    <div class="row" style="background:var(--card); padding:10px; border-radius:8px; margin-bottom:15px; align-items: center;">
+        <span style="font-size: 0.9em;">Unit Rate: ₹<input type="number" id="globalRate" value="10" oninput="calcAll()" style="width:60px; padding:5px; display:inline-block;"></span>
+    </div>
+    <div id="roomList"></div>
+</div>
+
+<div id="ledger" class="page">
+    <h3>⚡ Electricity History</h3>
+    <div style="background:var(--card); padding:15px; border-radius:10px;">
+        <div class="row">
+            <div class="input-group"><label>Govt Bill Paid</label><input type="number" id="govtPay" oninput="saveGlobal()"></div>
+            <div class="input-group"><label>Govt Units</label><input type="number" id="govtUnits" oninput="saveGlobal()"></div>
+        </div>
+        <button onclick="auditBill()" style="background:var(--green); border:none; padding:12px; width:100%; color:white; border-radius:6px; margin-top:10px; font-weight:bold;">Lock & Sync Monthly Audit</button>
+    </div>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead><tr><th>Month</th><th>Govt U</th><th>Tenant U</th><th>Bill Diff</th><th>Profit</th><th>X</th></tr></thead>
+            <tbody id="ledgerHistoryBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="roomDetail" class="page">
+    <div id="gridSection">
+        <h4 style="margin-bottom:15px; text-align:center;">Resident Directory</h4>
+        <div class="room-grid-container" id="roomBtnGrid"></div>
+    </div>
+    <div id="detailView" style="display:none;">
+        <button onclick="closeRoomProfile()" style="width:100%; padding:12px; background:#475569; border:none; color:white; border-radius:6px; margin-bottom:15px;">← Back</button>
+        <h3 id="selectedRoomTitle" style="color:var(--accent); text-align:center;"></h3>
+        <div class="tenant-grid" id="tenantGrid" style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;"></div>
+        <h4 style="margin-top:25px; border-top:1px solid #334155; padding-top:15px;">📜 Payment History</h4>
+        <div style="overflow-x:auto;">
+            <table>
+               <thead>
+                   <tr>
+                       <th>Month</th><th>L-Meter</th><th>C-Meter</th><th>Used</th>
+                       <th>L-Bill</th><th>Rent</th><th>Total</th><th>Paid</th><th>Bal</th><th>X</th>
+                   </tr>
+               </thead>
+                <tbody id="historyBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+const TOTAL_ROOMS = 11;
+
+const monthsArr = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const d = new Date();
+const currentMonthLabel = monthsArr[d.getMonth()] + " " + d.getFullYear();
+
+let db = JSON.parse(localStorage.getItem('rentMasterDB')) || {
+    rooms:{},
+    history:{},
+    ledgerHistory:[],
+    global:{rate:10,govtPay:"",govtUnits:""}
+};
+
+/* ---------- Ensure Rooms Exist ---------- */
+function ensureRooms(){
+    for(let i=1;i<=TOTAL_ROOMS;i++){
+        if(!db.rooms[i]){
+            db.rooms[i]={
+                curr:0,
+                last:0,
+                rent:5000,
+                paid:0,
+                mode:"Cash",
+                date:"",
+                tenants:["","","",""],
+                photos:["","","",""]
+            };
+        }
+    }
+}
+
+/* ---------- Page Switch ---------- */
+function showPage(id,tabEl){
+    document.querySelectorAll('.page,.tab').forEach(el=>el.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    tabEl.classList.add('active');
+
+    if(id==="dashboard") renderDashboard();
+    if(id==="ledger") renderLedgerHistory();
+    if(id==="roomDetail"){renderRoomButtons();closeRoomProfile();}
+}
+
+/* ---------- Dashboard ---------- */
+function renderDashboard(){
+    ensureRooms();
+
+    document.getElementById('monthTitle').innerText=currentMonthLabel;
+    const roomList=document.getElementById('roomList');
+    roomList.innerHTML="";
+
+    for(let i=1;i<=TOTAL_ROOMS;i++){
+
+        let r=db.rooms[i];
+
+        let photoHtml=r.photos[0]
+        ? `<img src="${r.photos[0]}" style="width:50px;height:50px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);">`
+        : `<div style="width:50px;height:50px;border-radius:50%;background:#334155;display:flex;align-items:center;justify-content:center;font-size:10px;border:1px dashed #475569;">No P</div>`;
+
+        roomList.innerHTML+=`
+        <div class="room-card" id="card-${i}">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;border-bottom:1px solid #334155;padding-bottom:10px;">
+                ${photoHtml}
+                <div>
+                    <span style="font-size:0.7em;color:var(--text-dim);display:block;font-weight:bold;">ROOM ${i}</span>
+                    <span style="font-size:1.1em;font-weight:bold;color:var(--accent);">${r.tenants[0]||"No Tenant"}</span>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="input-group">
+                    <label>Rent</label>
+                    <input type="number" id="r-${i}" value="${r.rent}" oninput="updateRoom(${i})">
+                </div>
+
+                <div class="input-group" style="flex:0;min-width:70px;">
+                    <label>Used</label>
+                    <div class="unit-badge" id="u-${i}">0</div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="input-group">
+                    <label>Last Unit</label>
+                    <input type="number" id="l-${i}" value="${r.last}" oninput="updateRoom(${i})">
+                </div>
+
+                <div class="input-group">
+                    <label>Curr Unit</label>
+                    <input type="number" id="c-${i}" value="${r.curr}" oninput="updateRoom(${i})">
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="input-group" style="flex:2">
+                    <label>Paid Amount</label>
+                    <input type="number" id="p-${i}" value="${r.paid}" oninput="updateRoom(${i})">
+                </div>
+
+                <div style="text-align:right;">
+                    <b id="bal-${i}" style="font-size:1.1em;">Bal: ₹0</b>
+                </div>
+            </div>
+        </div>
+        `;
+
+        calc(i);
+    }
+}
+
+/* ---------- Update Room ---------- */
+function updateRoom(id){
+    let r=db.rooms[id];
+
+    r.curr=Number(document.getElementById(`c-${id}`).value)||0;
+    r.last=Number(document.getElementById(`l-${id}`).value)||0;
+    r.rent=Number(document.getElementById(`r-${id}`).value)||0;
+    r.paid=Number(document.getElementById(`p-${id}`).value)||0;
+
+    calc(id);
+}
+
+/* ---------- Calculation ---------- */
+function calc(id){
+
+    let r=db.rooms[id];
+    let rate=Number(db.global.rate);
+
+    let u=Math.max(0,r.curr-r.last);
+    document.getElementById(`u-${id}`).innerText=u;
+
+    let total=r.rent+(u*rate);
+    let bal=total-r.paid;
+
+    document.getElementById(`bal-${id}`).innerText="Bal: ₹"+bal;
+
+    let card=document.getElementById(`card-${id}`);
+    card.classList.remove('paid-card','partial-card');
+
+    if(r.paid>0){
+        if(bal<=0) card.classList.add('paid-card');
+        else card.classList.add('partial-card');
+    }
+
+    save();
+    updateTotalDiff();
+}
+
+/* ---------- Total Pending ---------- */
+function updateTotalDiff(){
+    let t=0;
+
+    for(let i=1;i<=TOTAL_ROOMS;i++){
+        let r=db.rooms[i];
+        let u=Math.max(0,r.curr-r.last);
+        let tot=r.rent+(u*Number(db.global.rate));
+
+        t+=(tot-r.paid);
+    }
+
+    document.getElementById('totalDiff').innerText="₹"+t;
+}
+
+/* ---------- Storage ---------- */
+function save(){
+    localStorage.setItem('rentMasterDB',JSON.stringify(db));
+}
+
+/* ---------- On Load ---------- */
+window.onload=()=>{
+    ensureRooms();
+    document.getElementById('globalRate').value=db.global.rate;
+    renderDashboard();
+};
+function renderRoomButtons(){
+    ensureRooms();
+    const grid=document.getElementById("roomBtnGrid");
+    grid.innerHTML="";
+
+    for(let i=1;i<=TOTAL_ROOMS;i++){
+        let r=db.rooms[i];
+
+        let photo=r.photos[0]
+        ? `<img src="${r.photos[0]}" class="grid-img">`
+        : `<div style="width:70px;height:70px;border-radius:50%;background:#334155;margin:0 auto 8px;display:flex;align-items:center;justify-content:center;border:2px dashed #475569;">No P</div>`;
+
+        grid.innerHTML+=`
+        <div class="tenant-card" onclick="openRoomProfile(${i})">
+            <b>Room ${i}</b>
+            ${photo}
+            <div>${r.tenants[0]||"Empty"}</div>
+        </div>`;
+    }
+}
+
+function openRoomProfile(id){
+
+    document.getElementById("gridSection").style.display="none";
+    document.getElementById("detailView").style.display="block";
+
+    document.getElementById("selectedRoomTitle").innerText="Room "+id;
+
+    renderTenantGrid(id);
+
+    const hBody=document.getElementById("historyBody");
+    hBody.innerHTML="";
+
+    let r=db.rooms[id];
+    let rate=Number(db.global.rate);
+
+    let u=Math.max(0,r.curr-r.last);
+    let lb=u*rate;
+    let tot=r.rent+lb;
+
+    hBody.innerHTML+=`
+    <tr style="background:rgba(99,102,241,0.15);font-weight:bold;">
+        <td>${currentMonthLabel} 🔵</td>
+        <td>${r.last}</td>
+        <td>${r.curr}</td>
+        <td>${u}</td>
+        <td>₹${lb}</td>
+        <td>₹${r.rent}</td>
+        <td>₹${tot}</td>
+        <td>₹${r.paid}</td>
+        <td>₹${tot-r.paid}</td>
+        <td>-</td>
+    </tr>`;
+
+    (db.history[id]||[]).slice().reverse().forEach((h,idx)=>{
+        hBody.innerHTML+=`
+        <tr>
+        <td>${h.month}</td>
+        <td>${h.lastM}</td>
+        <td>${h.currM}</td>
+        <td>${h.used}</td>
+        <td>₹${h.lightBill}</td>
+        <td>₹${h.rent}</td>
+        <td>₹${h.total}</td>
+        <td>₹${h.paid}</td>
+        <td>₹${h.balance}</td>
+        <td><button class="del-btn" onclick="delHistory(${id},${db.history[id].length-1-idx})">X</button></td>
+        </tr>`;
+    });
+}
+
+function renderTenantGrid(id){
+
+    const tGrid=document.getElementById("tenantGrid");
+    tGrid.innerHTML="";
+
+    for(let j=0;j<4;j++){
+
+        let p=db.rooms[id].photos[j];
+
+        let ph=p
+        ? `<img src="${p}">`
+        : `<div style="font-size:10px;color:var(--text-dim);">Add Photo</div>`;
+
+        tGrid.innerHTML+=`
+        <div style="background:#334155;padding:10px;border-radius:10px;text-align:center;">
+
+            <div class="photo-frame" onclick="triggerPhoto(${id},${j})">
+            ${ph}
+            </div>
+
+            <input type="text"
+            value="${db.rooms[id].tenants[j]}"
+            oninput="db.rooms[${id}].tenants[${j}]=this.value;save()"
+            style="width:90%;font-size:10px;">
+        </div>`;
+    }
+}
+
+function triggerPhoto(rid,tid){
+
+    let input=document.createElement("input");
+    input.type="file";
+    input.accept="image/*";
+
+    input.onchange=(e)=>{
+        let reader=new FileReader();
+
+        reader.onload=(ev)=>{
+            db.rooms[rid].photos[tid]=ev.target.result;
+            save();
+            renderTenantGrid(rid);
+        };
+
+        reader.readAsDataURL(e.target.files[0]);
+    };
+
+    input.click();
+}
+
+function closeRoomProfile(){
+    document.getElementById("gridSection").style.display="block";
+    document.getElementById("detailView").style.display="none";
+}
+
+function delHistory(rid,i){
+    if(confirm("Delete?")){
+        db.history[rid].splice(i,1);
+        save();
+        openRoomProfile(rid);
+    }
+}
+</script>
+</body>
+</html>
